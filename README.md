@@ -64,7 +64,8 @@ and media tools run there too.
 **A smoother grab.** Where the desktop doesn't report the pointer (Windows), he used to
 read it ten times a second, so hanging off it he lagged behind and jumped after it. Now
 he follows it every frame (about 60 times a second, 7 px behind instead of 52), and
-his whirled-round frames are built while he crouches, not mid-swing.
+his whirled-round frames are built while he crouches, not mid-swing. Press the mouse
+wheel and he lets go of it straight away (on Windows).
 
 <br clear="right">
 
@@ -321,7 +322,7 @@ ladder if he has to), makes a fuss for two minutes, then waits quietly.
 | **Quit** | He wails and crumbles to dust first. Quit again to skip it, or turn it off in Settings |
 | **Drag** | Pick him up. Let go and he falls; throw him and he bounces |
 | **Pet** | Move the pointer back and forth over him |
-| **Hold the pointer above him** | He grabs it. Whirl it round, or shake it to get him off |
+| **Hold the pointer above him** | He grabs it. Whirl it round, or shake it to get him off (on Windows, pressing the wheel does too) |
 | **Drop a folder on him** | A new Claude Code session in that folder |
 | **Tray icon** | Click to hide or show him |
 
