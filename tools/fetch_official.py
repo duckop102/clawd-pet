@@ -32,6 +32,10 @@ REMOTE = {
     "Clawd-RacingCar.gif": "/images/clawd/persona/Clawd-RacingCar.gif",
     "Clawd-Cloud-once.gif": "/images/clawd/persona/Clawd-Cloud-once.gif",
     "Clawd-Cloud-still.png": "/images/clawd/persona/Clawd-Cloud-still.png",
+    "Clawd-Pointing.gif": "/images/clawd/core/Clawd-Pointing.gif",
+    "Clawd-Thinking.gif": "/images/clawd/reactive/Clawd-Thinking.gif",
+    "Clawd-Lightbulb.gif": "/images/clawd/reactive/Clawd-Lightbulb.gif",
+    "Clawd-Confetti.gif": "/images/clawd/reactive/Clawd-Confetti.gif",
     "clawd.svg": "/images/clawd.svg",
     "clawd-guest-pass.svg": "/images/clawd-guest-pass.svg",
 }

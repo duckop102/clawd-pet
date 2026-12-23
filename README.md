@@ -23,11 +23,6 @@ shows you which sessions are working and which are done, and reminds you to drin
 
 </div>
 
-> [!NOTE]
-> A fork of [ItzSkyeYT/clawd-pet](https://github.com/ItzSkyeYT/clawd-pet) that adds
-> **Windows support**, a **session status bubble** and a smoother **grab of the pointer**.
-> See [what's new in this fork](#whats-new-in-this-fork).
-
 Every animation is traced pixel for pixel from Anthropic's official Clawd GIFs, so he
 moves the way he does in the Claude apps. The rest (hats, props, the umbrella, the
 birthday cake) is drawn on the same pixel grid, in the same palette.
@@ -35,41 +30,26 @@ birthday cake) is drawn on the same pixel grid, in the same palette.
 > Unofficial fan project. Clawd and his artwork belong to Anthropic; this project isn't
 > affiliated with or endorsed by Anthropic.
 
-- [What's new in this fork](#whats-new-in-this-fork)
-- [Install](#install) · [on Windows](#windows)
-- [What he does](#what-he-does): [on his own](#on-his-own) ·
+<p align="center">
+<a href="https://github.com/duckop102"><img src="https://github.com/duckop102.png?size=80" width="40" height="40" alt="duckop102"></a> <a href="https://github.com/hmAdil"><img src="https://github.com/hmAdil.png?size=80" width="40" height="40" alt="hmAdil"></a> <a href="https://github.com/fugaiii"><img src="https://github.com/fugaiii.png?size=80" width="40" height="40" alt="fugaiii"></a><br>
+<sub>Windows, the status bubble and the whole <a href="#playtime">playtime</a> come from
+<a href="https://github.com/duckop102"><b>duckop102</b></a> and
+<a href="https://github.com/hmAdil"><b>hmAdil</b></a>, and Clawd playing in the snow from an idea
+by <a href="https://github.com/fugaiii"><b>fugaiii</b></a>. <a href="#thanks">Thank you!</a></sub>
+</p>
+
+- [Install](#install): [Linux](#linux) · [Windows](#windows)
+- [What he does](#what-he-does): [on his own](#on-his-own) · [Clawd 400](#clawd-400) · [playtime](#playtime) ·
   [with Claude Code](#with-claude-code) · [around your desktop](#around-your-desktop) ·
-  [with you](#with-you) · [time and seasons](#time-and-seasons) · [reminders](#reminders)
+  [with you](#with-you) · [time and seasons](#time-and-seasons) · [Snowhush](#snowhush) ·
+  [reminders](#reminders)
 - [Controls](#controls) · [Settings](#settings) · [Claude Code hooks](#claude-code-hooks)
-- [How it works](#how-it-works) · [Development](#development) · [License](#license)
-
-## What's new in this fork
-
-<img src="docs/media/status_bubble.gif" align="right" width="400" alt="Clawd typing at his laptop, with a bubble over his head: clawd-pet is editing, line-tangle has just finished">
-
-**A status bubble over his head.** Every Claude Code session, by its folder's name:
-
-- <img src="https://img.shields.io/badge/-working-d97757?style=flat-square" alt="working"> a spinner and the tool it's using
-- <img src="https://img.shields.io/badge/-needs%20you-f2b544?style=flat-square" alt="needs you"> waiting on a permission
-- <img src="https://img.shields.io/badge/-done-7fc77f?style=flat-square" alt="done"> finished (or failed), for a minute
-
-It keeps out of the way of the pointer while he hangs off it, hides for fullscreen
-apps, and goes when there's nothing to list. Turn it off from his right-click menu
-(**Session status bubble**) or in Settings.
-
-**Windows.** He runs on Windows 10 and 11: the hooks talk to him over a named pipe
-(`\\.\pipe\clawd-pet`), starting him twice brings the running one back, and the tests
-and media tools run there too.
-
-**A smoother grab.** Where the desktop doesn't report the pointer (Windows), he used to
-read it ten times a second, so hanging off it he lagged behind and jumped after it. Now
-he follows it every frame (about 60 times a second, 7 px behind instead of 52), and
-his whirled-round frames are built while he crouches, not mid-swing. Press the mouse
-wheel and he lets go of it straight away (on Windows).
-
-<br clear="right">
+- [How it works](#how-it-works) · [Development](#development) · [Thanks](#thanks) ·
+  [License](#license)
 
 ## Install
+
+### Linux
 
 ```bash
 git clone https://github.com/duckop102/clawd-pet
@@ -99,7 +79,15 @@ desktops without a system tray).
 
 ### Windows
 
-He needs Python 3 and PyQt6. In PowerShell:
+<sub><a href="https://github.com/duckop102"><img src="https://github.com/duckop102.png?size=40" width="20" height="20" alt="duckop102"></a> <a href="https://github.com/hmAdil"><img src="https://github.com/hmAdil.png?size=40" width="20" height="20" alt="hmAdil"></a> Ported by <a href="https://github.com/duckop102">duckop102</a>
+(running from the source, Start at login, the hooks' command) and
+<a href="https://github.com/hmAdil">hmAdil</a> (the named pipe, your windows, desktop icons and
+wallpaper, <code>Clawd.exe</code>).</sub>
+
+He runs on Windows 10 and 11 with Python 3.10 or newer (tick **Add python.exe to PATH**
+in its installer), two ways.
+
+**From the source**, in PowerShell:
 
 ```powershell
 git clone https://github.com/duckop102/clawd-pet
@@ -109,17 +97,29 @@ python -m venv .venv
 .\.venv\Scripts\pythonw claude_pet.py
 ```
 
-For the Claude Code hooks, run `.\.venv\Scripts\python tools\install_hooks.py` (or use
-the button in his Settings). On Windows they're written with the full path to Python,
-so the Microsoft Store's `python3` stub never gets in the way.
+For the Claude Code hooks, run `.\.venv\Scripts\python tools\install_hooks.py` (or use the
+button in his Settings). On Windows they're written with the full path to Python, so the
+Microsoft Store's `python3` stub never gets in the way.
 
-Tick **Start at login** in his right-click menu (or in Settings): it puts a `Clawd`
-shortcut in your Startup folder, which starts him without a console window each time
-you sign in, and one in the Start menu, which stays when you untick it so you can
-still start him by hand.
+**As `Clawd.exe`**, built from the same folder: `build.ps1` packages him (downloading
+PyQt6, PyInstaller and the bits that read the song's name the first time, so be online),
+and `install.ps1` puts him in the Start menu, asking whether he should start at sign-in
+and follow Claude Code:
 
-On Windows he walks the taskbar, roams between monitors, grabs and follows the pointer,
-and follows Claude Code. He can't see other apps' windows yet, so no climbing them.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Keep the folder where it is, since the Start menu entry points into it. To update, `git
+pull` and build again; `install.ps1 -Uninstall` takes him out again.
+
+Either way, **Start at login** in his menu puts a `Clawd` shortcut in your Startup folder
+(no console window), and one in the Start menu that stays when you untick it. On Windows
+he walks your taskbar, climbs your windows, ducks for fullscreen ones, visits your
+desktop icons, gets a fright from a new wallpaper and follows Claude Code, as on Linux.
+He listens on the named pipe `\\.\pipe\clawd-pet-<your user name>`, which takes the same
+commands as the Linux socket.
 
 ### Desktops
 
@@ -137,7 +137,7 @@ your desktop depends on what it tells him:
 | Hyprland | ✓ | ✓ | | |
 | Sway | over X11 apps only | ✓ | | |
 | Other Wayland desktops | over X11 apps only | | | |
-| Windows 10, 11 | ✓ | | | |
+| Windows 10, 11 | ✓ | ✓ | ✓ | ✓ |
 
 On GNOME's Wayland session an X11 app can't see the pointer over other apps, nor their
 windows, so [a small GNOME Shell extension](gnome/clawd-pet@itzskyeyt.github.io) reports
@@ -145,7 +145,17 @@ them (positions and sizes only, never titles or contents). The installer offers 
 loads new extensions at your next login. Without it he still lives on your taskbar and
 does everything else. KDE gets the same from a KWin script he loads himself, Hyprland and
 Sway from their own IPC, X11 desktops from the window manager's standard properties.
-Desktop icons come from Plasma's layout, which no other desktop publishes.
+Desktop icons come from Plasma's layout, which no other desktop publishes. Where nothing
+reports the pointer on Wayland he doesn't grab it, since he'd only see it over himself.
+
+If he seems lost on Wayland (no windows to climb, the pointer missed), start him from a
+terminal and see what he says there, or ask him while he runs:
+
+```
+python3 -c "import socket,os,json;s=socket.socket(socket.AF_UNIX);s.connect(os.environ['XDG_RUNTIME_DIR']+'/clawd-pet.sock');s.sendall(b'{\"cmd\":\"status\"}\n');print(json.loads(s.makefile().readline())['feed'])"
+```
+
+`notes` says what went wrong getting the desktop's reports going, and `heard` how many came.
 
 ## What he does
 
@@ -186,6 +196,107 @@ down: longer rests, more naps.
 </tr>
 </table>
 
+He also points, thinks things over, has bright ideas and pops confetti.
+
+### Clawd 400
+
+400 more animations by [风花叶](https://github.com/khiqwq/clawd-400), from cooking and
+surfing to "this is fine". They come with him, under **Play → Clawd 400**: pick one by
+theme, or **Surprise me**. He does one on his own now and then too (the holiday ones only
+when you ask).
+
+| Theme | How many | Such as |
+|---|---|---|
+| Classics | 40 | cooking, an astronaut, the guitar |
+| Summer | 13 | DJing, surfing |
+| Emotions | 60 | laughing, angry, heartbroken |
+| Daily life | 59 | noodles, a bath, fishing |
+| Coding | 60 | "this is fine", git blame, the rubber duck |
+| Sports | 60 | a slam dunk, cycling, weightlifting |
+| Costumes | 56 | wizard, ninja, pirate |
+| Seasons and holidays | 52 | Santa, Lunar New Year, Halloween |
+
+<sub>Artwork: Clawd 400 by 风花叶, [CC BY 4.0](sprites/clawd400/LICENSE-ART), scaled down and
+recoloured to match him ([details](sprites/clawd400/CREDITS.md)).</sub>
+
+### Playtime
+
+<sub><a href="https://github.com/hmAdil"><img src="https://github.com/hmAdil.png?size=40" width="20" height="20" alt="hmAdil"></a> All of it written and drawn by <a href="https://github.com/hmAdil">hmAdil</a>:
+the flower bed, toys, visitors, moods, music, focus sessions, his bed and his screen
+antics.</sub>
+
+Around him on the desktop, while no window is in the way:
+
+- **A flower bed** grows from seed to bloom; he waters and weeds it. Click it to water,
+  drag it somewhere else. Flowers droop when they're thirsty and never die. Now and then
+  he brings you one: click him to take it (**Flower collection…** in his menu keeps them).
+- **Toys**: a ball, cookies, hide and seek, fishing off the taskbar. And **visitors**:
+  butterflies, bees, a snail, the odd shower. His **bed**, for his naps.
+- **Screen antics**: he inspects your taskbar, climbs the side of the screen and hangs
+  upside down from the top.
+- **Moods**: happy, playful, bored, sleepy, grumpy, proud; a little bubble says when he's
+  bored or grumpy.
+- **Music**: while something plays he puts his headphones on. With windows open he sits
+  beside you and studies, nodding along; on a clear desktop he dances, sometimes with a
+  guitar, drums or a microphone, and after a few songs a disco ball comes down. He says
+  each new song's name. On Windows he also sways to soft parts, leaps to big ones and
+  dozes off to three minutes of quiet music, from the speaker level (never the sound
+  itself); on Linux he goes by what your player says over MPRIS (Spotify, browsers, VLC...),
+  so it's a steady beat. Song names stay in memory, never saved or sent anywhere.
+- **A focus session**: 10, 25 or 50 minutes from his menu. He studies with you, and
+  finishing makes a flower bloom.
+- **Battery**: sluggish when it's low, cheering when you plug in.
+
+Each has its switch under **Settings → Playtime**; **Non-stop** under how lively he is
+keeps him always up to something (or asleep). The Play menu stays open, so you can try
+one thing after another.
+
+<table>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_garden.gif" width="348" alt=""><br><sub>He looks after the flower bed</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_rain.gif" width="366" alt=""><br><sub>Rain on the garden, and his umbrella</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom" colspan="2"><img src="docs/media/pt_gift.gif" width="707" alt=""><br><sub>He brings you a flower</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_snack.gif" width="348" alt=""><br><sub>A cookie</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_fishing.gif" width="348" alt=""><br><sub>Fishing off the taskbar</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_groove.gif" width="380" alt=""><br><sub>Headphones on, dancing to your music</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_band.gif" width="396" alt=""><br><sub>A band, with a microphone</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_study.gif" width="455" alt=""><br><sub>Studying beside you, nodding along</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_lullaby.gif" width="384" alt=""><br><sub>Quiet music: a lullaby, in his bed</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom" colspan="2"><img src="docs/media/pt_disco.gif" width="860" alt=""><br><sub>A few songs in: disco!</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_charged.gif" width="364" alt=""><br><sub>Plugged back in</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_pebble.gif" width="348" alt=""><br><sub>Kicking a pebble</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_chase.gif" width="380" alt=""><br><sub>Chasing a butterfly</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_taskbar.gif" width="348" alt=""><br><sub>Inspecting the taskbar</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom" colspan="2"><img src="docs/media/pt_strut.gif" width="520" alt=""><br><sub>Showing off</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom"><img src="docs/media/pt_confused.gif" width="380" alt=""><br><sub>Wondering what you're doing</sub></td>
+<td align="center" valign="bottom"><img src="docs/media/pt_sigh.gif" width="348" alt=""><br><sub>Bored</sub></td>
+</tr>
+<tr>
+<td align="center" valign="bottom" colspan="2"><img src="docs/media/pt_ball.gif" width="860" alt=""><br><sub>Throw him a ball</sub></td>
+</tr>
+</table>
+
+<sub>All of these are hmAdil's: the scenes, the art and the ideas. Thank you! The GIFs are drawn by <code>tools/make_media.py</code> like the rest.</sub>
+
+
 ### With Claude Code
 
 With the [hooks](#claude-code-hooks) installed he follows what Claude Code is doing,
@@ -206,6 +317,21 @@ tool by tool, and it always comes first: he drops whatever he was up to.
 
 Clicking him opens the Claude app's Code tab, straight to the session that's waiting on
 you if there is one (or a terminal running `claude`, without the app).
+
+<img src="docs/media/status_bubble.gif" align="right" width="400" alt="Clawd typing at his laptop, with a bubble over his head: clawd-pet is editing, line-tangle has just finished">
+
+**A status bubble over his head** lists every session, by its folder's name
+<sub>(<a href="https://github.com/duckop102"><img src="https://github.com/duckop102.png?size=32" width="16" height="16" alt="duckop102"></a> by <a href="https://github.com/duckop102">duckop102</a>)</sub>:
+
+- <img src="https://img.shields.io/badge/-working-d97757?style=flat-square" alt="working"> a spinner and the tool it's using
+- <img src="https://img.shields.io/badge/-needs%20you-f2b544?style=flat-square" alt="needs you"> waiting on a permission
+- <img src="https://img.shields.io/badge/-done-7fc77f?style=flat-square" alt="done"> finished (or failed), for a minute
+
+It keeps out of the way of the pointer while he hangs off it, hides for fullscreen
+apps, and goes when there's nothing to list. Turn it off from his right-click menu
+(**Session status bubble**) or in Settings.
+
+<br clear="right">
 
 ### Around your desktop
 
@@ -292,6 +418,22 @@ the season.
 </tr>
 </table>
 
+### Snowhush
+
+<sub><a href="https://github.com/fugaiii"><img src="https://github.com/fugaiii.png?size=40" width="20" height="20" alt="fugaiii"></a> Asked for by <a href="https://github.com/fugaiii">fugaiii</a>
+(<a href="https://github.com/ItzSkyeYT/clawd-pet/issues/2">#2</a>).</sub>
+
+<img src="docs/media/snowhush.gif" align="right" width="178" alt="Clawd in his Santa hat: snow piles on it, he shakes it off, then catches flakes on his head">
+
+With [Snowhush](https://github.com/mbezruchko/Snowhush) letting snow fall on your desktop,
+it falls past him rather than piling up on his invisible box, and he plays in it: he
+catches flakes on the top of his head, and lets them pile up there (or on his Santa hat)
+until he notices and shakes it all off. In autumn leaves, rain or cherry blossom mode,
+it's leaves, raindrops or petals. He reads its mode from its settings; the switch is
+under **Settings → Reactions**, and Play has both.
+
+<br clear="right">
+
 ### Reminders
 
 A reminder stays up until you press its **Done** button: through dragging, fullscreen and
@@ -341,8 +483,10 @@ Right-click → **Settings…** Everything applies at once.
   scenes), his size, and quiet mode (he stays put; Claude Code still shows)
 - **What he does on his own**: untick what you'd rather he didn't do by himself. The
   Play menu keeps everything
+- **Playtime**: the flower bed, visitors, moods, music, song names and the battery
 - **Reactions**: watching the pointer, being petted, grabbing the pointer, ducking out
-  of fullscreen apps, dropping in when he starts, his goodbye when you quit him
+  of fullscreen apps, dropping in when he starts, playing in Snowhush's weather, his
+  goodbye when you quit him
 - **Time and seasons**: night and morning hours, holiday hats, a birthday party, or
   pick a hat to wear all the time
 - **Reminders**: how often you'd like to be told to take a break, or drink some water
@@ -361,8 +505,8 @@ python3 tools/install_hooks.py --remove   # takes them out again
 The hooks are asynchronous, so they can't slow Claude Code down, and `clawd_hook.py`
 sends only event, tool and session names, plus the name of the session's folder for the
 status bubble (never the full path, your prompts, files or commands), over a local
-socket at `$XDG_RUNTIME_DIR/clawd-pet.sock`, or the named pipe `\\.\pipe\clawd-pet` on
-Windows. The settings dialog can install them too.
+socket at `$XDG_RUNTIME_DIR/clawd-pet.sock`, or the named pipe
+`\\.\pipe\clawd-pet-<your user name>` on Windows. The settings dialog can install them too.
 
 The socket also takes commands, handy for scripts and testing:
 
@@ -371,10 +515,10 @@ echo '{"cmd": "play", "action": "dance"}' | nc -U "$XDG_RUNTIME_DIR/clawd-pet.so
 echo '{"cmd": "play", "action": "dance"}' | socat - "UNIX-CONNECT:$XDG_RUNTIME_DIR/clawd-pet.sock"
 ```
 
-On Windows, write to the pipe from Python:
+On Windows, from Python in his folder:
 
 ```powershell
-'{"cmd": "play", "action": "dance"}' | python -c "import sys; open(r'\\.\pipe\clawd-pet','wb').write(sys.stdin.buffer.read())"
+python -c "import clawd_hook as h; s = h.connect(h.socket_path(), 1); s.sendall(b'{\"cmd\": \"play\", \"action\": \"dance\"}\n')"
 ```
 
 `status`, `restart` (he re-execs himself, which also picks up code changes) and
@@ -409,9 +553,42 @@ same way, on a mock desktop, so they only change when Clawd does.
 `tools/fetch_official.py` and `tools/trace_official.py` download the official Clawd
 GIFs and trace them into `sprites/clawd.json`.
 
+## Thanks
+
+Clawd got a lot bigger thanks to the people who forked him and built on him. Thank you,
+all three of you!
+
+<table>
+<tr>
+<td align="center" width="33%" valign="top"><a href="https://github.com/duckop102"><img src="https://github.com/duckop102.png?size=160" width="80" height="80" alt="duckop102"></a><br><b><a href="https://github.com/duckop102">duckop102</a></b><br><sub>
+Got him running on Windows from the source: his hooks reaching him there, Start at login
+with a proper shortcut, the Microsoft Store's <code>python3</code> stub out of the way.
+Gave him the <b>status bubble</b> listing your Claude Code sessions, made hanging off the
+pointer smooth (60 moves a second instead of 9), let a wheel click shake him off, and drew
+the banner at the top of this page.</sub></td>
+<td align="center" width="33%" valign="top"><a href="https://github.com/hmAdil"><img src="https://github.com/hmAdil.png?size=160" width="80" height="80" alt="hmAdil"></a><br><b><a href="https://github.com/hmAdil">hmAdil</a></b><br><sub>
+Taught him to see your windows, desktop icons and wallpaper on Windows, gave his hooks a
+named pipe that never holds Claude Code up, and packaged him as <code>Clawd.exe</code>. Then wrote and drew the whole <b>playtime</b>: the flower bed he
+tends and the flowers he brings you, the ball, cookies, hide and seek and fishing,
+butterflies, bees, a snail and rain, his moods, headphones and dancing to your music
+(a band! a disco!), focus sessions, the battery, his bed, and climbing the edges of the
+screen.</sub></td>
+<td align="center" width="33%" valign="top"><a href="https://github.com/fugaiii"><img src="https://github.com/fugaiii.png?size=160" width="80" height="80" alt="fugaiii"></a><br><b><a href="https://github.com/fugaiii">fugaiii</a></b><br><sub>
+Asked for <a href="https://github.com/mbezruchko/Snowhush">Snowhush</a> to get along with
+him (<a href="https://github.com/ItzSkyeYT/clawd-pet/issues/2">#2</a>): snow no longer
+piles up in mid-air above him, and he catches it and shakes it off his Santa hat.</sub></td>
+</tr>
+</table>
+
 ## License
 
 The code is [MIT](LICENSE): use it however you like. The artwork (the sprites, and the
 GIFs in this README) is not: it's all rights reserved, and using it anywhere but Clawd
 itself needs my permission. [LICENSE-ASSETS.md](LICENSE-ASSETS.md) has the details.
 Clawd himself belongs to Anthropic.
+
+The playtime's art (`sprites/playthings.py`, and his bed in `sprites/extras.py`) was
+drawn by hmAdil: it's shared on the same terms, and permission to use it anywhere else
+is theirs to give. The Clawd 400 animations
+(`sprites/clawd400/`) are by [风花叶](https://github.com/khiqwq/clawd-400), under
+[CC BY 4.0](sprites/clawd400/LICENSE-ART).

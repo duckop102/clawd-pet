@@ -51,6 +51,10 @@ SOURCES = {
                    {"loop": [9, 17], "outro": [38, 52]}),
     "laptop":     ("official/Clawd-Laptop.webm", "winks, pulls out a laptop, types",
                    {"loop": [12, 14], "outro": [27, 35]}),
+    "point":      ("official/Clawd-Pointing.gif", "points", {}),
+    "thinking":   ("official/Clawd-Thinking.gif", "thinks it over, with a thought bubble", {}),
+    "lightbulb":  ("official/Clawd-Lightbulb.gif", "has an idea: a light bulb", {}),
+    "confetti_pop": ("official/Clawd-Confetti.gif", "pops confetti", {}),
     "sparkler":   ("clawd_sparkle.gif", "holds up a sparkler", {}),
 }
 

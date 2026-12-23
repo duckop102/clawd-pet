@@ -15,16 +15,51 @@ distros and falls back to a venv). On Wayland the app runs itself through XWayla
 because a pet has to move its own window and Wayland doesn't allow that. Programs it
 launches get the normal environment back. Without XWayland it says so and exits.
 
-**Desktops** (`desktop_kind()`): KDE Wayland gets the pointer and windows from a KWin
-script over D-Bus; GNOME Wayland from our extension (`gnome/`) over the same interface;
+**Desktops** (`desktop_kind()`; Wayland is `wayland_session()`: `WAYLAND_DISPLAY`, or
+`XDG_SESSION_TYPE=wayland` for apps started without it): KDE Wayland gets the pointer and windows from a KWin
+script over D-Bus (it skips other apps' layer surfaces, which KWin calls normal windows:
+unmovable and off the taskbar, like Snowhush's snow; see-through windows,
+`xwaylandvideobridge` and other Activities' windows); GNOME Wayland from our extension (`gnome/`) over the same interface;
 Hyprland and Sway from their IPC sockets (`PolledFeed`); any X11 session from EWMH via
 ctypes libX11 (`X11`), which also gives the work area without xprop. Rows are always
 `[x, y, w, h, stacking, fullscreen, active, screen name or "", id]`. Wallpaper frights:
 Plasma's config on KDE, `gsettings monitor`/`xfconf-query -m` on GNOME, Cinnamon, MATE,
 Budgie and XFCE.
 
+**Windows** (`desktop_kind()` is `"windows"`): ctypes code lives in `win_desktop.py` (the window
+list, desktop icons from the shell's `IFolderView`, wallpaper state, shortcuts); rows are
+converted to Qt's scaled pixels. The hook talks over a named pipe with overlapped, time-limited
+I/O, on `\\.\pipe\clawd-pet-<user>` (`clawd_hook.socket_path()`, which `socket_path()` and
+`send_to_running()` use too). `build.ps1` makes `dist\Clawd\Clawd.exe`; `install.ps1` installs
+it. Login start is a Startup-folder shortcut (`launch_command()`: Clawd.exe, or
+`windowless_python()` and this script), and Restart launches a new process. Without a
+desktop feed the pointer is polled every frame while he dangles from it.
+
+**Playtime** (`playtime.py`, `pet.fun`; with `garden.py`, `moods.py`, `music.py`, art in
+`sprites/playthings.py`, by hmAdil): the flower bed and gifts, toys, visitors, rain, moods,
+music, focus sessions, battery, his bed, screen antics. Prefs `garden`, `visitors`,
+`moods`, `music`, `battery`, `songs`, `music_style`; activity `nonstop`. The readers it's
+started with: Windows' speaker meter, power and media controls (`win_desktop.py`,
+`win_media.py`); on Linux `linux_desktop.py`: the battery from `/sys/class/power_supply`
+(not "Device"-scoped ones: mice, pens) and the players over MPRIS (`NowPlaying`, async
+QtDBus), where a playing player stands in for the level (`TOLD_LEVEL`), so beats come at
+the steady pulse.
+
+**Snowhush** (issue #2): it settles snow on windows KWin calls normal, dialog or utility,
+and Qt's tool windows are utility ones. `linux_desktop.pass_snow()` marks each of his
+windows (the pet, `Prop`, `StatusBubble`, playtime's `Thing` and `Bubble`) as a
+notification over xprop, after `WA_TranslucentBackground` (it creates the native window)
+and before it's shown; his KWin script finds the drop target by title, since it's no
+longer the only clawd-pet notification. `snowhush_weather()` (every `WEATHER_EVERY` ms,
+`pet.weather`) says what's falling from `/proc` and `~/.config/snowhush/settings`
+(mode 0 snow, 1 leaves, 2 rain, 3 blossom; `mixed`, `mix0`, `mix1`): then `catch_weather`
+(eyes up, `pose("catch")`, his own specks landing on his head) and `shake_weather`
+(`PILES` on his head or hat, then a shiver) join his own scenes (pref `weather`).
+
 - **Start at login**: tick "Start at login" in his menu (writes
-  `~/.config/autostart/clawd-pet.desktop`, and a "Clawd" entry in the app launcher)
+  `~/.config/autostart/clawd-pet.desktop`, and a "Clawd" entry in the app launcher; on
+  Windows, `Clawd.lnk` shortcuts in the Startup folder and the Start menu, running
+  `pythonw.exe` so no console opens, written through PowerShell's `WScript.Shell`)
 - **Restart**: "Restart Clawd" in his menu, or `{"cmd": "restart"}` on the socket; he
   re-execs himself in place (same process), so it also picks up code changes
 - Only one Clawd runs at a time: a second copy sees the socket in use and exits
@@ -34,12 +69,26 @@ Budgie and XFCE.
 python tools/install_hooks.py            # adds async hooks to ~/.claude/settings.json
 python tools/install_hooks.py --remove   # takes them out again
 ```
-`clawd_hook.py` forwards event, tool and session names (never tool inputs) over
-`$XDG_RUNTIME_DIR/clawd-pet.sock`. The socket also takes `{"cmd": "status"}`,
+`clawd_hook.py` forwards event, tool and session names, and the basename of the
+session's folder for the status bubble (never tool inputs or the full path), over
+`$XDG_RUNTIME_DIR/clawd-pet.sock` (`\\.\pipe\clawd-pet-<user>` on Windows, where the hook
+command names the real Python's full path). The socket also takes `{"cmd": "status"}`,
 `{"cmd": "icons"}` and `{"cmd": "play", "action": "climb"}` (handy for testing; any
 name in `PLAYABLE`, including `yawn`, `coffee`, `remind_water`) and
 `{"cmd": "set", "pref": "claude", "value": false}` (any setting, type-checked). The
 settings dialog shows whether the hooks are installed and can install or remove them.
+The status has `feed` (`feed_report()`: the desktop kind, Qt's platform, how many reports
+the feed has `heard`, whether he `sees_pointer`, and `notes`: `FEED_NOTES`, what went wrong
+starting it, also said on stderr; a KWin feed silent for `FEED_SILENT_AFTER` gets a note)
+`screens` (KWin's and Qt's layouts, the raw pointer, the XWayland scale) and `body`
+(`body_report()`: dragging, a press, airborne, his bed and lift, the surface under him).
+
+**The status bubble** (`StatusBubble`, pref `status`, in his menu and settings): a
+click-through window over his head, 11 cells above it, listing each session
+(`status_lines()`): waiting on you first, then working (a spinner and the tool, MCP tools
+by their own name), then done or failed for a minute after `Stop`/`StopFailure`. It hides
+while he dangles from the pointer (it would cover it), ducks, is held or says goodbye,
+and when there's nothing to list.
 
 **Follow Claude Code** (menu and settings, pref `claude`) turns the whole integration
 off without touching the hooks: he ignores every event (prompts still count as you
@@ -99,7 +148,10 @@ to what Claude Code is doing.
   pointer back and forth or press the wheel (Windows only: `middle_button_down()` asks
   user32, since the click goes through him to the app below), and drops with the swing you gave him. Never over the tip, so
   your clicks always go through. Play → "Grab the pointer" sends him after it wherever it
-  is; the setting is under Reactions
+  is; the setting is under Reactions. On Wayland (`pointer_blind`) he only goes for it once
+  the desktop has reported it (`sees_pointer()`): XWayland sees it only over his own
+  windows, so he'd lag behind it and the clicks would land on the desktop (issue #4); asked
+  to anyway, a puzzled "?"
 - He watches a nearby pointer and glances at it now and then (on KDE Wayland a KWin
   script reports the pointer over D-Bus, since XWayland can't see it over other apps).
   Even while coding he looks up at a pointer that comes close (briefly, with a cooldown)
@@ -167,7 +219,11 @@ to what Claude Code is doing.
 
 ## Layout
 - `claude_pet.py`: the app (sprite loading, behaviours, physics, hooks socket, launcher)
-- `clawd_hook.py`: the Claude Code hook (stdlib only, always exits 0 silently)
+- `clawd_hook.py`: the Claude Code hook (stdlib only, always exits 0 silently); its
+  `connect()` (a Unix socket, or the overlapped Windows pipe client) is the app's too
+- `playtime.py`, `garden.py`, `moods.py`, `music.py`: the playtime (see above);
+  `win_desktop.py`, `win_media.py`: Windows' desktop, power, sound level and song names;
+  `linux_desktop.py`: Linux's battery and players, and Snowhush
 - `tools/install_hooks.py`: adds/removes the hooks in `~/.claude/settings.json`
 - `install.sh`: installs for the user (PyQt6 from the distro or a venv, `~/.local/bin/clawd-pet`,
   menu and login entries through `claude_pet.py --install [--autostart]`, hooks, the GNOME
@@ -186,6 +242,8 @@ to what Claude Code is doing.
   balloons, letters with rainbow tints, a present)
 - `tools/fetch_official.py`: downloads the official Clawd GIFs from claude.ai into `assets/official/`
 - `tools/trace_official.py`: turns them into `sprites/clawd.json` and reports fidelity
+- `clawd400.py`, `sprites/clawd400/`: 400 GIFs by 风花叶 (CC BY 4.0, keep the credit), read when
+  first played; `tools/pack_clawd400.py` makes them from a clone of khiqwq/clawd-400
 - `tests/test_pet.py`: `python -m unittest discover -s tests -v` (offscreen, no window appears)
 - `tools/make_media.py`: draws the README's GIFs (`docs/media/`) and settings screenshot,
   offscreen on a mock desktop, each scene with a fixed seed. `--list` for the scenes

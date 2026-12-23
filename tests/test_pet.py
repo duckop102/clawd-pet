@@ -13,17 +13,20 @@ import json
 import math
 import os
 import random
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREENS = os.path.join(ROOT, "tests", "screens.json")
-if os.name == "nt":                              # Qt splits the platform spec on ':', so no "D:\..."
-    SCREENS = os.path.relpath(SCREENS).replace("\\", "/")
+if sys.platform == "win32":                     # Qt splits its parameters at ":", so no drive letter
+    os.chdir(ROOT)
+    SCREENS = "tests/screens.json"
 os.environ["QT_QPA_PLATFORM"] = "offscreen:configfile=" + SCREENS
 os.environ["CLAWD_NO_DESKTOP_ICONS"] = "1"      # never read the real desktop's icons in tests
 sys.path.insert(0, ROOT)
@@ -34,7 +37,40 @@ from PyQt6.QtGui import QColor  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 
+
+def beside_the_pet(fn, seconds=15):
+    """Run a client on a thread while the pet's event loop runs here: a write to
+    a Windows pipe waits until the pet reads it."""
+    result, error = [], []
+
+    def run():
+        try:
+            result.append(fn())
+        except BaseException as e:             # handed back to the test
+            error.append(e)
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    end = time.time() + seconds
+    while thread.is_alive() and time.time() < end:
+        APP.processEvents()
+        time.sleep(0.005)
+    if error:
+        raise error[0]
+    if not result:
+        raise TimeoutError("the client never finished")
+    return result[0]
+
+
+def tell_the_pet(path, data):
+    def send():
+        s = cp.clawd_hook.connect(path, 5)
+        s.sendall(data)
+        s.close()
+        return True
+    return beside_the_pet(send)
+
 import claude_pet as cp  # noqa: E402
+import clawd400
 import datetime  # noqa: E402
 
 # An ordinary afternoon, so the time of day and the date never change what he does.
@@ -668,7 +704,8 @@ class ClimbingWindows(unittest.TestCase):
     def test_he_does_it_on_his_own_too(self):
         self.pet.windows_changed([self.WIN])
         self.stand_on(250, 1530)
-        self.pet.prefs["scenes_off"] = [k for k in cp.WEIGHTS] + ["perch_window"]   # nothing else to do
+        self.pet.prefs["scenes_off"] = [k for k in cp.WEIGHTS] + [
+            "perch_window", "taskbar", "climb_wall", "ceiling"]   # nothing else to do
         self.assertEqual(self.pet._pick_action(), "climb_window")
 
 
@@ -869,6 +906,26 @@ class Birthday(unittest.TestCase):
             self.assertFalse(inside and QColor.fromRgba(cake.pixel(cx, cy)).alpha(), (x, y))
         flames = [fx + cake_at[0] for fx, fy in pet.sp.cake_flames]
         self.assertTrue(all(min(x for x, y in eyes) < f < max(x for x, y in eyes) for f in flames))
+
+    def big_for_the_party(self):
+        self.its(9, 15)
+        base = self.pet.scale
+        self.pet.play("birthday")
+        self.assertTrue(run_ms(self.pet, 10_000, until=lambda: self.pet.scale == min(8, base * 2)))
+        return base
+
+    def test_a_party_cut_short_gives_you_your_size_back(self):
+        base = self.big_for_the_party()
+        feet = self.pet._feet()
+        self.pet.play("wave")
+        self.assertEqual((self.pet.scale, self.pet._true_scale), (base, None))
+        self.assertAlmostEqual(self.pet._feet(), feet, delta=1)
+
+    def test_a_size_picked_mid_party_is_the_one_he_keeps(self):
+        base = self.big_for_the_party()
+        self.pet.set_scale(base - 1)
+        run_ms(self.pet, 60_000)
+        self.assertEqual((self.pet.scale, self.pet._true_scale), (base - 1, None))
 
     def test_a_restart_mid_party_keeps_your_size(self):
         self.its(9, 15)
@@ -1198,6 +1255,7 @@ class PlayWithAGoal(unittest.TestCase):
 class InstallEntries(unittest.TestCase):
     """What install.sh has the app write: a launcher entry, start at login, an icon."""
 
+    @unittest.skipIf(sys.platform == "win32", "XDG entries; see OnWindowsItself")
     def test_install_and_uninstall(self):
         d = tempfile.mkdtemp()
         paths = dict(launcher=os.path.join(d, "apps", "clawd-pet.desktop"),
@@ -1313,11 +1371,13 @@ class Desktops(unittest.TestCase):
         threading.Thread(target=run, daemon=True).start()
         return path, got
 
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "needs Unix sockets")
     def test_hyprland_ipc(self):
         path, got = self.serve(lambda req: json.dumps({"x": 812, "y": 407}).encode())
         self.assertEqual(cp.hypr_request(path, "j/cursorpos"), {"x": 812, "y": 407})
         self.assertEqual(got[0], b"j/cursorpos")
 
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "needs Unix sockets")
     def test_sway_ipc(self):
         import struct
         body = json.dumps({"type": "root", "nodes": []}).encode()
@@ -1407,8 +1467,9 @@ class ClaudeHooks(unittest.TestCase):
 
     def hook(self, payload, sock=None):
         env = dict(os.environ, CLAWD_PET_SOCKET=sock or self.sock)
-        return subprocess.run([sys.executable, "-S", HOOK], input=json.dumps(payload),
-                              capture_output=True, text=True, env=env, timeout=10)
+        return beside_the_pet(lambda: subprocess.run(
+            [sys.executable, "-S", HOOK], input=json.dumps(payload),
+            capture_output=True, text=True, env=env, timeout=10))
 
     def pump(self, until, seconds=3):
         end = time.time() + seconds
@@ -1568,6 +1629,100 @@ class ClaudeHooks(unittest.TestCase):
         run_ms(self.pet, 500)
         self.assertEqual(self.pet.action, "work")                   # and back again
 
+    def screen_scene(self, name, seen):
+        """Play a scene to its end; every distinct frame name along the way goes in `seen`."""
+        self.pet.start(name, manual=True)
+        for _ in range(int(120_000 / 16)):
+            self.pet.advance(16)
+            seen.add(self.pet.frame[1])
+            if self.pet.action == "idle":
+                break
+        self.assertEqual((self.pet.action, self.pet.lift, self.pet.layers), ("idle", 0, {}))
+        self.assertAlmostEqual(self.pet._feet(), self.pet._support()[0], delta=2)
+
+    def test_the_new_screen_scenes_finish_on_the_floor(self):
+        wanted = {"taskbar": {"look_d"}, "climb_wall": {"wall_up"},
+                  "ceiling": {"wall_up", "ceil_walk"}}
+        for name, frames in wanted.items():
+            with self.subTest(name):
+                seen = set()
+                self.screen_scene(name, seen)
+                self.assertLessEqual(frames, seen)
+                self.assertIn(name, cp.PLAYABLE)
+
+    def test_he_hangs_from_the_very_top_without_a_hat(self):
+        self.pet.start("ceiling", manual=True)
+        self.assertTrue(run_ms(self.pet, 60_000, until=lambda: self.pet.frame[1].startswith("upside_")))
+        top = self.pet.y + self.pet.home_px.y()
+        self.assertAlmostEqual(top, self.pet.screen_geometry().top(), delta=1)
+        self.assertIsNone(self.pet._hat_image())
+
+    def test_claude_brings_him_down_off_the_top(self):
+        self.pet.start("ceiling")
+        self.assertTrue(run_ms(self.pet, 60_000, until=lambda: self.pet.frame[1].startswith("upside_")))
+        self.pet.claude_event({"event": "UserPromptSubmit", "session": "a"})
+        self.assertTrue(run_ms(self.pet, 20_000, until=lambda: self.pet.action == "work"
+                               and abs(self.pet._feet() - self.pet._support()[0]) < 2))
+
+    def test_asked_for_something_up_there_he_comes_down_and_does_it(self):
+        self.pet.start("ceiling")
+        self.assertTrue(run_ms(self.pet, 60_000, until=lambda: self.pet.frame[1].startswith("upside_")))
+        self.pet.play("wave")
+        self.assertTrue(run_ms(self.pet, 20_000, until=lambda: self.pet.frame[1] == "wave"))
+        self.assertEqual(self.pet.action, "wave")
+        self.assertAlmostEqual(self.pet._feet(), self.pet._support()[0], delta=2)
+
+    def test_the_play_menu_stays_up_for_the_next_pick(self):
+        from PyQt6.QtTest import QTest
+        menu = self.pet.fill_menu(cp.QMenu())
+        play = next(a.menu() for a in menu.actions() if a.text() == "Play")
+        play.popup(cp.QPoint(10, 10))
+        self.addCleanup(lambda held=menu: play.close())
+        for key in ("jump", "wave"):                       # one after the other, by mouse
+            act = next(a for a in play.actions() if a.text() == cp.LABELS[key])
+            QTest.mouseClick(play, cp.Qt.MouseButton.LeftButton, pos=play.actionGeometry(act).center())
+            self.assertEqual((self.pet.action, play.isVisible()), (key, True))
+        play.setActiveAction(next(a for a in play.actions() if a.text() == cp.LABELS["dance"]))
+        QTest.keyClick(play, cp.Qt.Key.Key_Return)         # and by keyboard
+        self.assertEqual((self.pet.action, play.isVisible()), ("dance", True))
+        QTest.keyClick(play, cp.Qt.Key.Key_Escape)
+        self.assertFalse(play.isVisible())
+
+    def test_claude_gets_him_out_of_bed(self):
+        self.pet.start("sleep")
+        self.assertTrue(run_ms(self.pet, 20_000, until=lambda: self.pet.bed == "bed_quilt"))
+        self.assertEqual(self.pet.lift, cp.BED_LIFT)
+        self.pet.claude_event({"event": "UserPromptSubmit", "session": "a"})
+        self.assertEqual((self.pet.action, self.pet.bed, self.pet.lift), ("work", None, 0))
+
+    def test_a_nap_is_taken_in_bed_and_the_bed_goes_after(self):
+        self.pet.start("sleep")
+        self.assertTrue(run_ms(self.pet, 20_000, until=lambda: self.pet.bed == "bed_quilt_up"))
+        drawn = [r for _, r in self.pet._behind() + self.pet._extras()]
+        self.assertTrue(all(self.pet.rect().contains(r) for r in drawn), drawn)
+        self.assertTrue(run_ms(self.pet, 250_000, until=lambda: self.pet.action == "idle"))
+        self.assertEqual((self.pet.bed, self.pet.lift), (None, 0))
+
+    def test_non_stop_never_stands_about_or_repeats_itself(self):
+        self.pet.prefs["activity"] = "nonstop"
+        self.assertLess(self.pet._rest_range()[1], 1500)
+        picks = [self.pet._pick_action() for _ in range(400)]
+        self.assertNotIn("idle", picks)
+        self.assertFalse([a for a, b in zip(picks, picks[1:]) if a == b != "sleep"])
+        self.assertTrue(cp.ClawdPet.pref_ok("activity", "nonstop"))
+
+    def test_a_helper_finishing_after_the_stop_starts_no_work(self):
+        for event in ("UserPromptSubmit", "Stop", "SubagentStop"):
+            self.pet.claude_event({"event": event, "session": "a"})
+        self.assertIsNone(self.pet.claude_mode())
+        self.pet.claude_event({"event": "SubagentStop", "session": "new"})
+        self.assertIsNone(self.pet.claude_mode())
+
+    def test_a_helper_finishing_mid_turn_leaves_him_working(self):
+        for event in ("UserPromptSubmit", "SubagentStart", "SubagentStop"):
+            self.pet.claude_event({"event": event, "session": "a"})
+        self.assertEqual(self.pet.claude_mode(), "busy")
+
     def test_prompts_still_mean_you_are_there(self):
         self.pet.set_pref("claude", False)
         self.pet.now += cp.AWAY + 1000
@@ -1578,10 +1733,7 @@ class ClaudeHooks(unittest.TestCase):
         self.assertTrue(self.pet.listen(self.sock))
 
         def send(msg):
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.connect(self.sock)
-            s.sendall((json.dumps(msg) + "\n").encode())
-            s.close()
+            tell_the_pet(self.sock, (json.dumps(msg) + "\n").encode())
         send({"cmd": "set", "pref": "claude", "value": False})
         self.assertTrue(self.pump(lambda: self.pet.prefs["claude"] is False))
         send({"cmd": "set", "pref": "claude", "value": "yes"})       # wrong type: ignored
@@ -1600,7 +1752,7 @@ class ClaudeHooks(unittest.TestCase):
         again shows the one that's running instead of a second Clawd."""
         self.assertTrue(self.pet.listen(self.sock))
         self.pet.hide()
-        self.assertTrue(cp.show_running(self.sock))
+        self.assertTrue(beside_the_pet(lambda: cp.show_running(self.sock)))
         self.assertTrue(self.pump(lambda: self.pet.isVisible()))
         self.assertFalse(cp.show_running(self.sock + ".missing"))
 
@@ -1610,10 +1762,7 @@ class ClaudeHooks(unittest.TestCase):
         real = cp.QApplication.quit
         cp.QApplication.quit = lambda: quits.append(1)
         try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.connect(self.sock)
-            s.sendall(b'{"cmd": "quit"}\n')
-            s.close()
+            tell_the_pet(self.sock, b'{"cmd": "quit"}\n')
             self.assertTrue(self.pump(lambda: quits))
         finally:
             cp.QApplication.quit = real
@@ -1626,23 +1775,20 @@ class ClaudeHooks(unittest.TestCase):
 
     def test_play_and_status_over_the_socket(self):
         self.assertTrue(self.pet.listen(self.sock))
-        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        c.connect(self.sock)
-        c.sendall(b'{"cmd": "play", "action": "wave"}\n{"cmd": "status"}\n')
-        c.setblocking(False)
-        got = b""
-
-        def answered():
-            nonlocal got
-            try:
-                got += c.recv(4096)
-            except BlockingIOError:
-                pass
-            return got.endswith(b"\n")
-        self.assertTrue(self.pump(answered))
+        def ask():
+            c = cp.clawd_hook.connect(self.sock, 5)
+            c.sendall(b'{"cmd": "play", "action": "wave"}\n{"cmd": "status"}\n')
+            got = b""
+            while not got.endswith(b"\n"):
+                chunk = c.recv(4096)
+                if not chunk:
+                    break
+                got += chunk
+            c.close()
+            return got
+        got = beside_the_pet(ask)
         self.assertEqual(json.loads(got)["action"], "wave")
         self.assertTrue(self.pet.manual)                 # a played action counts as asked for
-        c.close()
 
 
 class OnlyWhenIdle(unittest.TestCase):
@@ -1961,6 +2107,7 @@ class Lifecycle(unittest.TestCase):
         finally:
             cp._FORCED_XCB = old
 
+    @unittest.skipIf(sys.platform == "win32", "XDG entries; see Windows below")
     def test_start_at_login_toggles_an_autostart_entry(self):
         entry = os.path.join(self.tmp, "autostart", "clawd-pet.desktop")
         launcher = os.path.join(self.tmp, "applications", "clawd-pet.desktop")
@@ -2043,6 +2190,26 @@ class SessionStatus(unittest.TestCase):
 
     def ev(self, event, session, **more):
         self.pet.claude_event({"event": event, "session": session, **more})
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows stacking")
+    def test_slipped_under_a_window_he_comes_back_on_top(self):
+        self.pet.show()
+        self.ev("PreToolUse", "a", tool="Bash", project="yarn-sort")
+        run_ms(self.pet, 300)
+        sunk, raised = set(), []
+        saved = cp.sunk_below_others, cp.raise_topmost, cp.QGuiApplication.platformName
+        cp.sunk_below_others = lambda hwnd: hwnd in sunk
+        cp.raise_topmost = raised.append
+        cp.QGuiApplication.platformName = staticmethod(lambda: "windows")
+        try:
+            run_ms(self.pet, 1100)
+            self.assertEqual(raised, [])                       # on top already: left alone
+            pet, bubble = int(self.pet.winId()), int(self.pet.bubble.winId())
+            sunk.update((pet, bubble))                         # Unity came up over both
+            run_ms(self.pet, 1100)
+            self.assertEqual(raised[:2], [pet, bubble])        # him first, then his bubble over him
+        finally:
+            cp.sunk_below_others, cp.raise_topmost, cp.QGuiApplication.platformName = saved
 
     def test_waiting_first_then_working_then_done(self):
         self.ev("UserPromptSubmit", "a", project="alpha")
@@ -3470,6 +3637,30 @@ class GrabThePointer(unittest.TestCase):
         self.hold_above(700)                                  # held right above him: yes
         self.assertEqual(self.pet.action, "grab")
 
+    def test_on_wayland_he_leaves_a_pointer_nothing_reports_alone(self):
+        # Issue #4: KWin's feed never started, and XWayland only sees the pointer
+        # over his own windows; hanging off it he lagged and clicks hit the desktop.
+        cp.GRAB_CHANCE = 1.0
+        self.pet.pointer_blind = True
+        self.hold_above(1500)
+        self.assertNotEqual(self.pet.action, "grab")
+        x, y = self.above_him()
+        self.pet.pointer_reported(x, y)                       # the desktop speaks up: now he knows
+        run_ms(self.pet, 1500, until=lambda: self.pet.action == "grab")
+        self.assertEqual(self.pet.action, "grab")
+
+    def test_asked_to_grab_it_blind_he_looks_puzzled(self):
+        self.pet.pointer_blind = True
+        self.pet.cursor_moved(*self.above_him())
+        emitted = []
+        real = self.pet._emit
+        self.pet._emit = lambda kind, *a, **k: (emitted.append(kind), real(kind, *a, **k))[1]
+        self.pet.play("grab")
+        run_ms(self.pet, 4000, until=lambda: self.pet.action != "grab")
+        self.assertNotEqual(self.pet.action, "grab")
+        self.assertFalse(self.pet._dangling)
+        self.assertIn("question", emitted)
+
     def test_not_at_all_with_grabbing_off(self):
         cp.GRAB_CHANCE = 1.0
         self.pet.prefs["grab"] = False
@@ -4172,5 +4363,427 @@ class Launcher(unittest.TestCase):
             cp._FORCED_XCB = old
 
 
+def window(**kw):
+    """What win_desktop.Desktop.info() reads about an ordinary window."""
+    info = {"hwnd": 42, "visible": True, "iconic": False, "zoomed": False, "cloaked": False, "pid": 7,
+            "class": "Notepad", "titled": True, "style": 0x14CF0000, "exstyle": 0,
+            "rect": (100, 200, 900, 700), "monitor": (0, 0, 1920, 1080), "foreground": False}
+    info.update(kw)
+    return info
+
+
+class WindowsDesktop(unittest.TestCase):
+    """The Windows side's decisions, which need no Windows to check."""
+
+    def test_an_ordinary_window_is_a_row(self):
+        self.assertEqual(cp.win_desktop.window_row(window(foreground=True), 3, own_pid=1),
+                         [100, 200, 800, 500, 3, 0, 1, "", "42"])
+
+    def test_what_he_cannot_stand_on(self):
+        wd = cp.win_desktop
+        for change in ({"visible": False}, {"iconic": True}, {"cloaked": True}, {"pid": 1},
+                       {"class": "Progman"}, {"class": "Shell_TrayWnd"},
+                       {"exstyle": wd.WS_EX_TOOLWINDOW}, {"exstyle": wd.WS_EX_TRANSPARENT},
+                       {"exstyle": wd.WS_EX_NOACTIVATE}, {"titled": False},
+                       {"rect": (0, 0, 20, 20)}):
+            with self.subTest(change=change):
+                self.assertIsNone(wd.window_row(window(**change), 0, own_pid=1))
+        self.assertIsNotNone(wd.window_row(window(titled=False, exstyle=wd.WS_EX_APPWINDOW), 0, 1))
+
+    def test_fullscreen_is_not_merely_maximised(self):
+        covering = (0, 0, 1920, 1080)
+        row = cp.win_desktop.window_row
+        self.assertEqual(row(window(rect=covering, style=0x94000000), 0, 1)[5], 1)       # F11, a game
+        self.assertEqual(row(window(rect=covering, zoomed=True), 0, 1)[5], 0)            # taskbar hidden
+        self.assertEqual(row(window(rect=(0, 0, 1920, 1020), zoomed=True), 0, 1)[5], 0)
+        self.assertEqual(row(window(rect=covering, zoomed=True, style=0x95000000), 0, 1)[5], 1)
+
+    def test_scaled_screens(self):
+        laptop = ((0, 0), 1.25, (1536, 864))
+        beside = ((1920, 0), 1.0, (1920, 1080))
+        convert = cp.win_desktop.to_logical
+        self.assertEqual(convert(0, 0, 1920, 1020, [laptop]), (0, 0, 1536, 816))
+        self.assertEqual(convert(125, 250, 500, 375, [laptop, beside]), (100, 200, 400, 300))
+        self.assertEqual(convert(2020, 50, 300, 200, [laptop, beside]), (2020, 50, 300, 200))
+
+    def test_rows_and_icons_come_out_in_qt_pixels(self):
+        class Fake:
+            def windows(self):
+                return [[125, 250, 500, 375, 0, 0, 1, "", "9"]]
+        screens = [((0, 0), 1.25, (1536, 864))]
+        self.assertEqual(cp.windows_rows(Fake(), screens), [[100, 200, 400, 300, 0, 0, 1, "", "9"]])
+        [(name, rect, is_dir)] = cp.windows_desktop_icons([("Games", (125, 250, 60, 60), True)], screens)
+        self.assertEqual((name, rect, is_dir), ("Games", QRect(100, 200, 48, 48), True))
+
+    def test_desktop_kind(self):
+        self.assertEqual(cp.desktop_kind(), "windows" if sys.platform == "win32" else cp.desktop_kind())
+        self.assertEqual(cp.desktop_kind({}), "x11")
+
+    def test_a_wayland_session_without_wayland_display_is_still_wayland(self):
+        # Issue #4: started at login without WAYLAND_DISPLAY he took KDE Wayland for X11, never
+        # loaded his KWin script, and saw the pointer only over himself (hanging off it, he stayed
+        # put while it moved on, and clicks landed on the desktop).
+        self.assertEqual(cp.desktop_kind({"XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "KDE"}), "kde")
+        self.assertEqual(cp.desktop_kind({"XDG_SESSION_TYPE": "wayland"}), "wayland")
+        self.assertEqual(cp.desktop_kind({"XDG_SESSION_TYPE": "x11", "XDG_CURRENT_DESKTOP": "KDE"}), "x11")
+        self.assertTrue(cp.wayland_session({"XDG_SESSION_TYPE": "wayland"}))
+        self.assertTrue(cp.wayland_session({"WAYLAND_DISPLAY": "wayland-0"}))
+        self.assertFalse(cp.wayland_session({"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}))
+        self.assertTrue(cp.xwayland_missing({"XDG_SESSION_TYPE": "wayland"}, forced=True))
+
+    def test_the_hook_command_suits_windows(self):
+        installer = cp.hook_installer()
+        command = installer.command("D:\\My Things\\clawd_hook.py", platform="win32")
+        self.assertTrue(command.endswith('" -S "D:/My Things/clawd_hook.py"'), command)
+        self.assertNotIn("\\", command)
+        self.assertNotIn("python3 ", command)
+
+    def test_the_store_python_is_passed_over(self):
+        installer = cp.hook_installer()
+        sys.frozen = True
+        try:
+            found = {"python": r"C:\x\Microsoft\WindowsApps\python.exe", "py": r"C:\Windows\py.exe"}
+            self.assertEqual(installer.windows_python(found.get), r"C:\Windows\py.exe")
+            with self.assertRaises(OSError):
+                installer.windows_python(lambda _n: None)
+        finally:
+            del sys.frozen
+
+    def test_pipe_names_have_no_backslashes_of_their_own(self):
+        name = cp.clawd_hook.pipe_name("C:\\Temp\\pet.sock")
+        self.assertEqual(name, "\\\\.\\pipe\\C/Temp/pet.sock")
+        self.assertEqual(cp.clawd_hook.pipe_name(name), name)
+
+    def test_windows_terminal(self):
+        self.assertEqual(cp.windows_terminal_command("D:\\a;b", "claude.exe", "wt.exe"),
+                         ["wt.exe", "-d", "D:\\a\\;b", "claude.exe"])
+        self.assertEqual(cp.windows_terminal_command("D:\\a", "claude.exe", None), ["cmd", "/k", "claude.exe"])
+
+    def test_a_new_wallpaper_is_noticed_once(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        frights, picture = [], ["a.jpg"]
+        pet.wallpaper_changed = lambda: frights.append(1)
+        pet.watch_wallpaper_windows(state=lambda: picture[0], every=60_000)
+        pet._check_wallpaper()
+        self.assertEqual(frights, [])
+        picture[0] = "b.jpg"
+        pet._check_wallpaper()
+        pet._check_wallpaper()
+        self.assertEqual(frights, [1])
+        pet.timer.stop()
+        pet._wall_poll.stop()
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class OnWindowsItself(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="clawd test ")        # a space, as in many user folders
+
+    def shortcut_target(self, path):
+        script = "(New-Object -ComObject WScript.Shell).CreateShortcut($env:L) | % { $_.TargetPath; $_.Arguments }"
+        return subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True,
+                              text=True, env=dict(os.environ, L=path), timeout=30).stdout.splitlines()
+
+    def test_start_at_login_toggles_a_startup_shortcut(self):
+        entry = os.path.join(self.tmp, "Startup", "Clawd.lnk")
+        launcher = os.path.join(self.tmp, "Programs", "Clawd.lnk")
+        cp.set_autostart(True, entry, launcher, icon_dir=self.tmp)
+        self.assertTrue(cp.autostart_enabled(entry))
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "clawd.ico")))
+        target, args = self.shortcut_target(entry)[:2]
+        command = cp.launch_command()
+        self.assertEqual(os.path.normcase(target), os.path.normcase(command[0]))
+        self.assertEqual(args, subprocess.list2cmdline(command[1:]))
+        cp.set_autostart(False, entry, launcher, icon_dir=self.tmp)
+        self.assertFalse(os.path.exists(entry))
+        self.assertTrue(os.path.exists(launcher))
+        cp.uninstall_entries(launcher, entry, self.tmp)
+        self.assertFalse(os.path.exists(launcher))
+
+    def test_the_hook_survives_text_outside_the_code_page(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        sock = os.path.join(self.tmp, "pet.sock")
+        self.assertTrue(pet.listen(sock))
+        payload = {"hook_event_name": "UserPromptSubmit", "session_id": "u", "prompt": "caf\u00e9 \u65e5 \U0001f980"}
+        beside_the_pet(lambda: subprocess.run(
+            [sys.executable, "-S", HOOK], input=json.dumps(payload, ensure_ascii=False).encode(),
+            env=dict(os.environ, CLAWD_PET_SOCKET=sock), timeout=10, check=True))
+        end = time.time() + 3
+        while time.time() < end and not pet.last_message:
+            APP.processEvents()
+            time.sleep(0.01)
+        self.assertEqual(pet.last_message, {"event": "UserPromptSubmit", "session": "u"})
+        pet.timer.stop()
+        pet.server.close()
+
+    def test_a_stuck_pet_never_holds_the_hook_up(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        sock = os.path.join(self.tmp, "pet.sock")
+        self.assertTrue(pet.listen(sock))
+        t = time.time()                      # nothing runs the pet's event loop meanwhile
+        r = subprocess.run([sys.executable, "-S", HOOK], input=b'{"hook_event_name": "Stop"}',
+                           env=dict(os.environ, CLAWD_PET_SOCKET=sock), capture_output=True, timeout=10)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        self.assertLess(time.time() - t, 4)
+        pet.timer.stop()
+        pet.server.close()
+
+    def test_restart_starts_a_new_clawd_and_stops_listening(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        sock = os.path.join(self.tmp, "pet.sock")
+        self.assertTrue(pet.listen(sock))
+        started, quits = [], []
+        real = cp.subprocess.Popen, cp.QApplication.quit
+        cp.subprocess.Popen = lambda cmd, **kw: started.append((cmd, kw["env"]))
+        cp.QApplication.quit = lambda: quits.append(1)
+        try:
+            pet.restart()
+        finally:
+            cp.subprocess.Popen, cp.QApplication.quit = real
+        self.assertEqual(started[0][0], cp.restart_command())
+        self.assertEqual(started[0][1][cp.RESTARTED], "1")
+        self.assertEqual(quits, [1])
+        self.assertFalse(cp.already_running(sock))
+        pet.timer.stop()
+
+    def test_the_real_desktop_can_be_read(self):
+        for row in cp.win_desktop.Desktop().windows():
+            self.assertEqual(len(row), 9)
+        for name, rect, is_dir in cp.win_desktop.desktop_icons():
+            self.assertTrue(name and len(rect) == 4 and isinstance(is_dir, bool))
+        self.assertEqual(len(cp.cursor_grip()), 2)
+
+
+class Clawd400(unittest.TestCase):
+    def test_all_400_are_here_and_readable(self):
+        self.assertEqual(len(clawd400.SCENES), 400)
+        for key, item in clawd400.SCENES.items():
+            anim = clawd400.GifAnim(key)
+            self.assertEqual((anim.frames[0].width(), anim.frames[0].height()), (anim.w, anim.h), key)
+            self.assertIn(item["theme"], clawd400.THEMES)
+
+    def test_a_scene_plays_to_the_end_inside_the_window(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        try:
+            pet.play("c400_001")
+            self.assertTrue(run_ms(pet, 3000, until=lambda: pet.frame[1] == "c400_001"))
+            anim = pet.sp.anims["c400_001"]
+            self.assertTrue(pet.rect().contains(pet.frame_rect(anim, 0, False)))
+            self.assertTrue(run_ms(pet, 20_000, until=lambda: pet.action != "c400_001"))
+        finally:
+            pet.timer.stop()
+            pet.deleteLater()
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+KWIN_MOCK = """
+const sent = [];
+function sig() { const fns = []; return {connect(f) { fns.push(f); }, fire() { fns.forEach(f => f()); }}; }
+function win(o) {
+    return Object.assign({resourceClass: "app", normalWindow: true, dialog: false, minimized: false, hidden: false,
+        onAllDesktops: true, desktops: [], activities: [], moveable: true, fullScreen: false, skipTaskbar: false,
+        opacity: 1, frameGeometry: {x: 0, y: 0, width: 400, height: 300}, stackingOrder: 1, active: false,
+        output: {name: "eDP-1"}, caption: "", notification: false, frameGeometryChanged: sig(),
+        fullScreenChanged: sig(), minimizedChanged: sig(), opacityChanged: sig(), activitiesChanged: sig()}, o);
+}
+const wins = WINDOWS.map(win);
+const workspace = {windowList: () => wins, cursorPos: {x: 0, y: 0}, screens: [], currentDesktop: {id: "d"},
+    currentActivity: "here", windowAdded: sig(), windowRemoved: sig(), windowActivated: sig(),
+    currentDesktopChanged: sig(), cursorPosChanged: sig(), currentActivityChanged: sig()};
+function callDBus(service, path, iface, method, arg) { sent.push([method, arg]); }
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node to run the KWin script")
+class KWinScriptWindows(unittest.TestCase):
+    """What his KWin script reports, run in node against a stand-in for KWin's scripting API."""
+
+    def reported(self, windows, after=""):
+        js = ("const WINDOWS = " + json.dumps(windows) + ";\n" + KWIN_MOCK + cp.kwin_desktop_script() + after +
+              '\nconsole.log(sent.filter(m => m[0] === "Windows").pop()[1]);')
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return [row[8] for row in json.loads(out.stdout)]
+
+    def test_ordinary_windows_and_fullscreen_ones_are_reported(self):
+        self.assertEqual(self.reported([{"internalId": "app"}, {"internalId": "max", "moveable": True},
+                                        {"internalId": "video", "moveable": False, "fullScreen": True,
+                                         "skipTaskbar": False}]), ["app", "max", "video"])
+
+    def test_a_layer_surface_kwin_calls_normal_is_not(self):
+        # Issue #4: Snowhush's snow is a layer surface over the whole work area; KWin types it
+        # Normal, and as the topmost "window" it hid every window top from him.
+        self.assertEqual(self.reported([{"internalId": "app"},
+                                        {"internalId": "snow", "resourceClass": "snowhush", "moveable": False,
+                                         "skipTaskbar": True, "stackingOrder": 9}]), ["app"])
+
+    def test_one_with_a_forced_position_still_is(self):
+        self.assertEqual(self.reported([{"internalId": "pinned", "moveable": False}]), ["pinned"])
+
+    def test_see_through_windows_and_the_video_bridge_are_not(self):
+        self.assertEqual(self.reported([{"internalId": "ghost", "opacity": 0.0},
+                                        {"internalId": "bridge", "resourceClass": "xwaylandvideobridge"},
+                                        {"internalId": "app", "opacity": 0.9}]), ["app"])
+
+    def test_only_windows_on_this_activity(self):
+        self.assertEqual(self.reported([{"internalId": "all"}, {"internalId": "mine", "activities": ["here"]},
+                                        {"internalId": "theirs", "activities": ["elsewhere"]}]), ["all", "mine"])
+
+    def test_switching_activity_sends_them_again(self):
+        after = ('\nworkspace.currentActivity = "elsewhere"; workspace.currentActivityChanged.fire();')
+        self.assertEqual(self.reported([{"internalId": "mine", "activities": ["here"]},
+                                        {"internalId": "theirs", "activities": ["elsewhere"]}], after), ["theirs"])
+
+
+class FeedTrouble(unittest.TestCase):
+    """Issue #4: his status said the feed had nothing, never why."""
+
+    def setUp(self):
+        self.notes = list(cp.FEED_NOTES)
+        cp.FEED_NOTES.clear()
+
+    def tearDown(self):
+        cp.FEED_NOTES[:] = self.notes
+
+    def feed(self):
+        return cp.DesktopFeed(lambda x, y: None, lambda rows: None)
+
+    def test_a_feed_kwin_never_reports_to_gets_noted(self):
+        feed = self.feed()
+        cp.check_feed_heard(feed, "KWin", " (see the journal)")
+        self.assertEqual(len(cp.FEED_NOTES), 1)
+        self.assertIn("KWin hasn't reported", cp.FEED_NOTES[0])
+        self.assertIn("see the journal", cp.FEED_NOTES[0])
+
+    def test_one_it_reports_to_does_not(self):
+        for call in (lambda f: f.Cursor("10,20"), lambda f: f.Windows("[]"), lambda f: f.Screens("[]")):
+            feed = self.feed()
+            call(feed)
+            cp.check_feed_heard(feed, "KWin")
+        self.assertEqual(cp.FEED_NOTES, [])
+
+    def test_a_note_is_kept_once(self):
+        cp.feed_note("same thing")
+        cp.feed_note("same thing")
+        self.assertEqual(cp.FEED_NOTES, ["same thing"])
+
+    def test_status_tells_how_the_feed_went(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        try:
+            cp.feed_note("KWin wouldn't load his script (test)")
+            pet.pointer_blind = True
+            report = pet.status()["feed"]
+            self.assertEqual(set(report), {"kind", "platform", "session", "current", "heard", "sees_pointer", "notes"})
+            self.assertIsNone(report["heard"])                    # no feed at all
+            self.assertFalse(report["sees_pointer"])
+            self.assertEqual(report["notes"], ["KWin wouldn't load his script (test)"])
+            pet.feed = self.feed()
+            pet.feed.Cursor("5,5")
+            pet.pointer_reported(5, 5)
+            report = pet.status()["feed"]
+            self.assertEqual(report["heard"], 1)
+            self.assertTrue(report["sees_pointer"])
+            body = pet.status()["body"]
+            self.assertEqual(set(body), {"dragging", "pressed", "airborne", "manual", "bed", "lift", "under"})
+            self.assertFalse(body["dragging"])
+            self.assertIsNone(body["under"][3])                     # on a screen's floor, no window
+        finally:
+            pet.timer.stop()
+            pet.deleteLater()
+
+
+class MixedScales(unittest.TestCase):
+    """KWin reports in Wayland's logical pixels; through XWayland Qt lays screens
+    with different scales out its own way (this laptop at 1.2 beside a monitor at 1).
+    The feed takes each point and window over to Qt's layout, screen by screen."""
+
+    KWIN = [["eDP-1", 0, 387, 1600, 1000], ["HDMI-A-1", 1600, 0, 1920, 1080]]
+    QT = {"eDP-1": (0, 464, 1603, 1002), "HDMI-A-1": (1920, 0, 1923, 1082)}
+
+    def feed(self):
+        got = {"cursor": [], "windows": []}
+        feed = cp.DesktopFeed(lambda x, y: got["cursor"].append((x, y)), got["windows"].append,
+                              qt_screens=lambda: self.QT)
+        feed.Screens(json.dumps(self.KWIN))
+        return feed, got
+
+    def test_the_pointer_on_the_monitor(self):
+        feed, got = self.feed()
+        feed.Cursor("2829,551")                        # 1229 px into the monitor, in KWin's pixels
+        x, y = got["cursor"][-1]
+        self.assertAlmostEqual(x, 1920 + 1229 * 1923 / 1920, delta=1)
+        self.assertAlmostEqual(y, 551 * 1082 / 1080, delta=1)
+
+    def test_the_pointer_on_the_laptop(self):
+        feed, got = self.feed()
+        feed.Cursor("800,887")                         # the middle of the laptop's screen
+        x, y = got["cursor"][-1]
+        self.assertAlmostEqual(x, 800 * 1603 / 1600, delta=1)
+        self.assertAlmostEqual(y, 464 + 500 * 1002 / 1000, delta=1)
+
+    def test_windows_by_their_screen(self):
+        feed, got = self.feed()
+        feed.Windows(json.dumps([[1700, 100, 960, 540, 3, 0, 1, "HDMI-A-1", "w"],
+                                 [100, 487, 800, 500, 2, 0, 0, "eDP-1", "v"]]))
+        mon, lap = got["windows"][-1]
+        self.assertEqual(mon[7:], ["HDMI-A-1", "w"])
+        self.assertAlmostEqual(mon[0], 1920 + 100 * 1923 / 1920, delta=1)
+        self.assertAlmostEqual(mon[2], 960 * 1923 / 1920, delta=1)
+        self.assertAlmostEqual(lap[1], 464 + 100 * 1002 / 1000, delta=1)
+        self.assertEqual(mon[4:7], [3, 0, 1])
+
+    def test_screens_named_differently_pair_up_by_place(self):
+        # an XWayland that names its outputs its own way: the same screens, left to right
+        self.QT = {"XWAYLAND1": (1920, 0, 1923, 1082), "XWAYLAND0": (0, 464, 1603, 1002)}
+        feed, got = self.feed()
+        feed.Cursor("2829,551")
+        x, y = got["cursor"][-1]
+        self.assertAlmostEqual(x, 1920 + 1229 * 1923 / 1920, delta=1)
+        self.assertAlmostEqual(y, 551 * 1082 / 1080, delta=1)
+        feed.Cursor("800,887")
+        x, y = got["cursor"][-1]
+        self.assertAlmostEqual(y, 464 + 500 * 1002 / 1000, delta=1)
+
+    def test_one_screen_scaled_differently(self):
+        # one screen at 1.25: KWin's logical pixels, XWayland's own (named its way)
+        self.KWIN, self.QT = [["DP-1", 0, 0, 1536, 864]], {"XWAYLAND0": (0, 0, 1920, 1080)}
+        feed, got = self.feed()
+        feed.Cursor("768,432")
+        self.assertEqual(got["cursor"][-1], (960, 540))
+
+    def test_status_tells_both_layouts_and_the_pointer_as_reported(self):
+        feed, got = self.feed()
+        feed.Cursor("800,887")
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        pet.feed = feed
+        screens = pet.status()["screens"]
+        self.assertEqual(screens["desktop"], [["eDP-1", 0, 387, 1600, 1000], ["HDMI-A-1", 1600, 0, 1920, 1080]])
+        self.assertEqual(screens["pointer"], [800, 887])
+        self.assertIn("qt", screens)
+        self.assertIn("xwayland_scale", screens)
+        json.dumps(pet.status())                                     # it goes over the socket as JSON
+
+    def test_xwayland_scale_from_kwinrc(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "kwinrc")
+            with open(path, "w") as f:
+                f.write("[Compositing]\nScale=2\n\n[Xwayland]\nScale=1.25\nOther=x\n")
+            self.assertEqual(cp.xwayland_scale(path), 1.25)
+            with open(path, "w") as f:
+                f.write("[Compositing]\nScale=2\n")
+            self.assertIsNone(cp.xwayland_scale(path))
+            self.assertIsNone(cp.xwayland_scale(os.path.join(d, "missing")))
+
+    def test_without_a_layout_nothing_changes(self):
+        got = []
+        feed = cp.DesktopFeed(lambda x, y: got.append((x, y)), lambda rows: None, qt_screens=lambda: self.QT)
+        feed.Cursor("2829,551")                        # the GNOME extension sends no layout
+        self.assertEqual(got[-1], (2829, 551))
+
+    def test_the_kwin_script_sends_the_layout(self):
+        script = cp.kwin_desktop_script()
+        self.assertIn('"Screens"', script)
+        self.assertIn("screensChanged", script)
