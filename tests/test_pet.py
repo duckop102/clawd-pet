@@ -70,6 +70,7 @@ def tell_the_pet(path, data):
     return beside_the_pet(send)
 
 import claude_pet as cp  # noqa: E402
+import clawd400
 import datetime  # noqa: E402
 
 # An ordinary afternoon, so the time of day and the date never change what he does.
@@ -4551,6 +4552,21 @@ class OnWindowsItself(unittest.TestCase):
         for name, rect, is_dir in cp.win_desktop.desktop_icons():
             self.assertTrue(name and len(rect) == 4 and isinstance(is_dir, bool))
         self.assertEqual(len(cp.cursor_grip()), 2)
+
+
+@unittest.skipUnless(clawd400.SCENES, "needs a clone of clawd-400 beside this folder")
+class Clawd400(unittest.TestCase):
+    def test_a_scene_plays_to_the_end_inside_the_window(self):
+        pet = cp.ClawdPet(cp.load_sprites(), settings=None)
+        try:
+            pet.play("c400_001")
+            self.assertTrue(run_ms(pet, 3000, until=lambda: pet.frame[1] == "c400_001"))
+            anim = pet.sp.anims["c400_001"]
+            self.assertTrue(pet.rect().contains(pet.frame_rect(anim, 0, False)))
+            self.assertTrue(run_ms(pet, 20_000, until=lambda: pet.action != "c400_001"))
+        finally:
+            pet.timer.stop()
+            pet.deleteLater()
 
 
 if __name__ == "__main__":

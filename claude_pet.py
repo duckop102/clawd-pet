@@ -66,6 +66,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialo
                              QSystemTrayIcon, QTimeEdit, QVBoxLayout, QWidget)
 
 import clawd_hook
+import clawd400
 import playtime
 import linux_desktop
 import win_desktop
@@ -133,6 +134,8 @@ LABELS = {
     "catch_weather": "Catch what's falling (with Snowhush)", "shake_weather": "Shake it off his head",
     "farewell": "Say goodbye (as when you quit him)",
 }
+if clawd400.SCENES:
+    WEIGHTS["c400"] = 15        # any one of the 400
 ON_A_WINDOW = ["walk", "wave", "jump", "jump_happy", "dance", "laptop", "sparkler", "sleep", "yawn"]
 LIVELY = ("dance", "race", "sparkler", "jump", "jump_happy", "cloud")   # calmer at night
 BOUNCY = {"walk", "dance", "jump", "jump_happy", "celebrate", "race", "wave"}   # a hat's pom-pom swings
@@ -150,6 +153,8 @@ PLAYABLE = set(ACTIONS + AROUND_THE_DESKTOP + CLAUDE_PREVIEWS + TIME_SCENES + PO
                + ["idle", "climb_window", "climb_down"]       # those two: either way, at random
                + playtime.SCENES)
 LABELS.update(playtime.LABELS)
+if clawd400.SCENES:
+    PLAYABLE |= {"c400", *clawd400.SCENES}
 
 EXTRAS_FILE = os.path.join(HERE, "sprites", "extras.py")
 BIRTHDAY_FILE = os.path.join(HERE, "sprites", "birthday.py")
@@ -3215,7 +3220,10 @@ class ClawdPet(playtime.PlayScenes, QWidget):
         if action != "sleep":
             self.particles = [q for q in self.particles if q["kind"] in keep]
         self.action = action
-        self.script = getattr(self, "_act_" + action)(**kw)
+        if action in clawd400.SCENES:
+            self.script = self._act_c400(action)
+        else:
+            self.script = getattr(self, "_act_" + action)(**kw)
         if aloft:                               # asked from up the screen: down first, then that
             self.script = self._down_then(self.script)
             self.scripted = True                # held there until the descent takes over
@@ -4747,6 +4755,22 @@ class ClawdPet(playtime.PlayScenes, QWidget):
         mirror = self._mirror_for(name)
         self.pad = self._pads(name, mirror)
         yield from self._play(name, range(len(self.sp.anims[name].frames)), mirror)
+
+    def _act_c400(self, name=None):
+        """One of Clawd 400's GIFs, read when first played. Never mirrored:
+        many have writing in them."""
+        name = name or random.choice(clawd400.ANY_TIME)
+        if name not in self.sp.anims:
+            self.sp.anims[name] = clawd400.GifAnim(name)
+        a = self.sp.anims[name]
+        need_l, need_r = self._pads(name, False)
+        room_l, room_r = self._room()
+        if (room_l < need_l or room_r < need_r) and room_l + room_r >= need_l + need_r:
+            step = need_l - room_l if room_l < need_l else room_r - need_r
+            yield from self._walk_to(self.box_span()[0] + step)     # in from the edge: room for his props
+        self.pad = need_l, need_r
+        for _ in range(max(1, round(clawd400.PLAY_FOR / sum(a.ms)))):
+            yield from self._play(name, range(len(a.frames)))
 
     def _act_wave(self):
         yield from self._once("wave")
@@ -7649,6 +7673,7 @@ class ClawdPet(playtime.PlayScenes, QWidget):
                 if key == "grab" and not self.sp.dangle_drawn:
                     continue
                 play.addAction(LABELS[key]).triggered.connect(lambda _=False, k=key: self.play(k))
+        clawd400.add_menus(play, self.play)
         hats = m.addMenu("Hat")
         hat_group = QActionGroup(hats)
         for key, label in [("auto", "By the date and time"), ("none", "No hat")] + list(HATS.items()):

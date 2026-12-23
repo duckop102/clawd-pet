@@ -196,6 +196,20 @@ down: longer rests, more naps.
 </tr>
 </table>
 
+### Clawd 400 (optional)
+
+400 more animations, from cooking to "this is fine", by
+[风花叶](https://github.com/khiqwq/clawd-400) (artwork under
+[CC BY 4.0](https://github.com/khiqwq/clawd-400/blob/HEAD/LICENSE-ART); here they're
+scaled down and recoloured to match him). They aren't included: clone them beside this
+folder and restart him.
+
+```bash
+git clone --depth 1 https://github.com/khiqwq/clawd-400 ../clawd-400
+```
+
+Then they're under **Play → Clawd 400**, and he does one on his own now and then.
+
 ### Playtime
 
 <sub><a href="https://github.com/hmAdil"><img src="https://github.com/hmAdil.png?size=40" width="20" height="20" alt="hmAdil"></a> All of it written and drawn by <a href="https://github.com/hmAdil">hmAdil</a>:
