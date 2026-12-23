@@ -2190,6 +2190,26 @@ class SessionStatus(unittest.TestCase):
     def ev(self, event, session, **more):
         self.pet.claude_event({"event": event, "session": session, **more})
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows stacking")
+    def test_slipped_under_a_window_he_comes_back_on_top(self):
+        self.pet.show()
+        self.ev("PreToolUse", "a", tool="Bash", project="yarn-sort")
+        run_ms(self.pet, 300)
+        sunk, raised = set(), []
+        saved = cp.sunk_below_others, cp.raise_topmost, cp.QGuiApplication.platformName
+        cp.sunk_below_others = lambda hwnd: hwnd in sunk
+        cp.raise_topmost = raised.append
+        cp.QGuiApplication.platformName = staticmethod(lambda: "windows")
+        try:
+            run_ms(self.pet, 1100)
+            self.assertEqual(raised, [])                       # on top already: left alone
+            pet, bubble = int(self.pet.winId()), int(self.pet.bubble.winId())
+            sunk.update((pet, bubble))                         # Unity came up over both
+            run_ms(self.pet, 1100)
+            self.assertEqual(raised[:2], [pet, bubble])        # him first, then his bubble over him
+        finally:
+            cp.sunk_below_others, cp.raise_topmost, cp.QGuiApplication.platformName = saved
+
     def test_waiting_first_then_working_then_done(self):
         self.ev("UserPromptSubmit", "a", project="alpha")
         self.ev("PreToolUse", "a", tool="Read", project="alpha")

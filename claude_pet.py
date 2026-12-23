@@ -880,6 +880,33 @@ def middle_button_down():
         return False
 
 
+def sunk_below_others(hwnd):
+    """Has Windows let a stay-on-top window slip under an ordinary one? It
+    happens (an app raising itself, a fullscreen one going away), and the flag
+    stays set, so only the order shows it."""
+    u32 = ctypes.windll.user32
+    u32.GetWindow.restype = ctypes.c_void_p
+    u32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    u32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+    h = u32.GetWindow(hwnd, 3)                                  # GW_HWNDPREV: the one above
+    for _ in range(500):
+        if not h:
+            return False
+        if u32.IsWindowVisible(h) and not u32.GetWindowLongPtrW(h, -20) & 0x8:   # GWL_EXSTYLE, WS_EX_TOPMOST
+            return True
+        h = u32.GetWindow(h, 3)
+    return False
+
+
+def raise_topmost(hwnd):
+    """Back to the top of the stay-on-top windows, without taking the focus."""
+    u32 = ctypes.windll.user32
+    u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+    u32.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)   # HWND_TOPMOST; NOSIZE, NOMOVE, NOACTIVATE
+
+
 def poke_rows(idle):
     """Poking with the right arm stretched out: 3 px further, a pixel thinner."""
     body = idle[0][4]
@@ -3387,6 +3414,7 @@ class ClawdPet(playtime.PlayScenes, QWidget):
         if self.now - self._remind_checked >= 1000:
             self._remind_checked = self.now
             self._maybe_remind()
+            self._keep_on_top()
         if self.reminding:
             self._place_reminder_bits()
         if waiting:
@@ -3410,6 +3438,15 @@ class ClawdPet(playtime.PlayScenes, QWidget):
             return ()
         self.claude_mode()                       # forgets sessions Claude Code left long ago
         return status_lines(self.sessions, self.now)
+
+    def _keep_on_top(self):
+        """On Windows, put him (then his bubble) back on top if he's slipped
+        under an ordinary window: else only the bubble shows, over nothing."""
+        if sys.platform != "win32" or QGuiApplication.platformName() != "windows":
+            return
+        for w in (self, self.bubble):
+            if w is not None and w.isVisible() and sunk_below_others(int(w.winId())):
+                raise_topmost(int(w.winId()))
 
     def _sync_bubble(self):
         """Keep the status bubble over his head, or out of sight: hanging off the
