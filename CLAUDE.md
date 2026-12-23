@@ -242,6 +242,8 @@ to what Claude Code is doing.
   balloons, letters with rainbow tints, a present)
 - `tools/fetch_official.py`: downloads the official Clawd GIFs from claude.ai into `assets/official/`
 - `tools/trace_official.py`: turns them into `sprites/clawd.json` and reports fidelity
+- `clawd400.py`, `sprites/clawd400/`: 400 GIFs by 风花叶 (CC BY 4.0, keep the credit), read when
+  first played; `tools/pack_clawd400.py` makes them from a clone of khiqwq/clawd-400
 - `tests/test_pet.py`: `python -m unittest discover -s tests -v` (offscreen, no window appears)
 - `tools/make_media.py`: draws the README's GIFs (`docs/media/`) and settings screenshot,
   offscreen on a mock desktop, each scene with a fixed seed. `--list` for the scenes

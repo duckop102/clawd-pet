@@ -39,7 +39,7 @@ by <a href="https://github.com/fugaiii"><b>fugaiii</b></a>. <a href="#thanks">Th
 </p>
 
 - [Install](#install): [Linux](#linux) · [Windows](#windows)
-- [What he does](#what-he-does): [on his own](#on-his-own) · [playtime](#playtime) ·
+- [What he does](#what-he-does): [on his own](#on-his-own) · [Clawd 400](#clawd-400) · [playtime](#playtime) ·
   [with Claude Code](#with-claude-code) · [around your desktop](#around-your-desktop) ·
   [with you](#with-you) · [time and seasons](#time-and-seasons) · [Snowhush](#snowhush) ·
   [reminders](#reminders)
@@ -52,7 +52,7 @@ by <a href="https://github.com/fugaiii"><b>fugaiii</b></a>. <a href="#thanks">Th
 ### Linux
 
 ```bash
-git clone https://github.com/ItzSkyeYT/clawd-pet
+git clone https://github.com/duckop102/clawd-pet
 cd clawd-pet
 ./install.sh
 ```
@@ -90,7 +90,7 @@ in its installer), two ways.
 **From the source**, in PowerShell:
 
 ```powershell
-git clone https://github.com/ItzSkyeYT/clawd-pet
+git clone https://github.com/duckop102/clawd-pet
 cd clawd-pet
 python -m venv .venv
 .\.venv\Scripts\python -m pip install PyQt6
@@ -196,19 +196,28 @@ down: longer rests, more naps.
 </tr>
 </table>
 
-### Clawd 400 (optional)
+He also points, thinks things over, has bright ideas and pops confetti.
 
-400 more animations, from cooking to "this is fine", by
-[风花叶](https://github.com/khiqwq/clawd-400) (artwork under
-[CC BY 4.0](https://github.com/khiqwq/clawd-400/blob/HEAD/LICENSE-ART); here they're
-scaled down and recoloured to match him). They aren't included: clone them beside this
-folder and restart him.
+### Clawd 400
 
-```bash
-git clone --depth 1 https://github.com/khiqwq/clawd-400 ../clawd-400
-```
+400 more animations by [风花叶](https://github.com/khiqwq/clawd-400), from cooking and
+surfing to "this is fine". They come with him, under **Play → Clawd 400**: pick one by
+theme, or **Surprise me**. He does one on his own now and then too (the holiday ones only
+when you ask).
 
-Then they're under **Play → Clawd 400**, and he does one on his own now and then.
+| Theme | How many | Such as |
+|---|---|---|
+| Classics | 40 | cooking, an astronaut, the guitar |
+| Summer | 13 | DJing, surfing |
+| Emotions | 60 | laughing, angry, heartbroken |
+| Daily life | 59 | noodles, a bath, fishing |
+| Coding | 60 | "this is fine", git blame, the rubber duck |
+| Sports | 60 | a slam dunk, cycling, weightlifting |
+| Costumes | 56 | wizard, ninja, pirate |
+| Seasons and holidays | 52 | Santa, Lunar New Year, Halloween |
+
+<sub>Artwork: Clawd 400 by 风花叶, [CC BY 4.0](sprites/clawd400/LICENSE-ART), scaled down and
+recoloured to match him ([details](sprites/clawd400/CREDITS.md)).</sub>
 
 ### Playtime
 
@@ -580,4 +589,6 @@ Clawd himself belongs to Anthropic.
 
 The playtime's art (`sprites/playthings.py`, and his bed in `sprites/extras.py`) was
 drawn by hmAdil: it's shared on the same terms, and permission to use it anywhere else
-is theirs to give.
+is theirs to give. The Clawd 400 animations
+(`sprites/clawd400/`) are by [风花叶](https://github.com/khiqwq/clawd-400), under
+[CC BY 4.0](sprites/clawd400/LICENSE-ART).

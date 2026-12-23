@@ -33,6 +33,12 @@ The playtime's art (`sprites/playthings.py`: the flower bed, toys, visitors and 
 and his bed in `sprites/extras.py`) was drawn by [hmAdil](https://github.com/hmAdil).
 It's shared here on these same terms, but it's theirs: for any other use of it, ask them.
 
+## Clawd 400 is under its own licence
+
+`sprites/clawd400/` is [Clawd 400](https://github.com/khiqwq/clawd-400) by 风花叶, under
+[CC BY 4.0](sprites/clawd400/LICENSE-ART), not the terms above: you may share and adapt it
+if you credit them.
+
 ## Clawd belongs to Anthropic
 
 Clawd is Anthropic's character, and the frames in `sprites/clawd.json` are traced from

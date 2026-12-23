@@ -108,6 +108,7 @@ GRAVITY = 700
 WEIGHTS = {
     "walk": 30, "wave": 8, "jump": 5, "jump_happy": 5, "dance": 5, "laptop": 8,
     "sparkler": 4, "cloud": 5, "race": 4, "lurk": 7, "sleep": 3,
+    "point": 2, "thinking": 2, "lightbulb": 2, "confetti_pop": 2,
 }
 ACTIONS = list(WEIGHTS)
 BETWEEN_SCREENS = ["climb", "leap"]        # only when he's next to another screen
@@ -115,6 +116,7 @@ LABELS = {
     "walk": "Walk", "wave": "Wave", "jump": "Jump", "jump_happy": "Happy jump",
     "dance": "Dance", "laptop": "Laptop", "sparkler": "Sparkler",
     "cloud": "Ride the cloud", "race": "Go karting", "lurk": "Peek from the edge",
+    "point": "Point", "thinking": "Think it over", "lightbulb": "Bright idea", "confetti_pop": "Pop confetti",
     "sleep": "Nap", "climb": "Climb to the other screen", "leap": "Leap to the other screen",
     "visit": "Check out a desktop icon", "read": "Read something from a desktop folder",
     "work": "Typing (Claude Code working)", "attention": "Calling you over (a permission)",
@@ -134,8 +136,7 @@ LABELS = {
     "catch_weather": "Catch what's falling (with Snowhush)", "shake_weather": "Shake it off his head",
     "farewell": "Say goodbye (as when you quit him)",
 }
-if clawd400.SCENES:
-    WEIGHTS["c400"] = 15        # any one of the 400
+WEIGHTS["c400"] = 15            # any one of the 400
 ON_A_WINDOW = ["walk", "wave", "jump", "jump_happy", "dance", "laptop", "sparkler", "sleep", "yawn"]
 LIVELY = ("dance", "race", "sparkler", "jump", "jump_happy", "cloud")   # calmer at night
 BOUNCY = {"walk", "dance", "jump", "jump_happy", "celebrate", "race", "wave"}   # a hat's pom-pom swings
@@ -153,8 +154,7 @@ PLAYABLE = set(ACTIONS + AROUND_THE_DESKTOP + CLAUDE_PREVIEWS + TIME_SCENES + PO
                + ["idle", "climb_window", "climb_down"]       # those two: either way, at random
                + playtime.SCENES)
 LABELS.update(playtime.LABELS)
-if clawd400.SCENES:
-    PLAYABLE |= {"c400", *clawd400.SCENES}
+PLAYABLE |= {"c400", *clawd400.SCENES}
 
 EXTRAS_FILE = os.path.join(HERE, "sprites", "extras.py")
 BIRTHDAY_FILE = os.path.join(HERE, "sprites", "birthday.py")
@@ -4771,6 +4771,18 @@ class ClawdPet(playtime.PlayScenes, QWidget):
         self.pad = need_l, need_r
         for _ in range(max(1, round(clawd400.PLAY_FOR / sum(a.ms)))):
             yield from self._play(name, range(len(a.frames)))
+
+    def _act_point(self):
+        yield from self._once("point")
+
+    def _act_thinking(self):
+        yield from self._once("thinking")
+
+    def _act_lightbulb(self):
+        yield from self._once("lightbulb")
+
+    def _act_confetti_pop(self):
+        yield from self._once("confetti_pop")
 
     def _act_wave(self):
         yield from self._once("wave")

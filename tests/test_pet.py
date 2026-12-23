@@ -4554,8 +4554,14 @@ class OnWindowsItself(unittest.TestCase):
         self.assertEqual(len(cp.cursor_grip()), 2)
 
 
-@unittest.skipUnless(clawd400.SCENES, "needs a clone of clawd-400 beside this folder")
 class Clawd400(unittest.TestCase):
+    def test_all_400_are_here_and_readable(self):
+        self.assertEqual(len(clawd400.SCENES), 400)
+        for key, item in clawd400.SCENES.items():
+            anim = clawd400.GifAnim(key)
+            self.assertEqual((anim.frames[0].width(), anim.frames[0].height()), (anim.w, anim.h), key)
+            self.assertIn(item["theme"], clawd400.THEMES)
+
     def test_a_scene_plays_to_the_end_inside_the_window(self):
         pet = cp.ClawdPet(cp.load_sprites(), settings=None)
         try:
